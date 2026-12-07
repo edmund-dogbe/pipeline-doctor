@@ -1,0 +1,19 @@
+# Secrets: never commit these
+.env
+*.env
+!.env.example
+*accessKeys*.csv
+*credentials*.csv
+
+# Terraform state holds your account details and resource IDs
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+node_modules/

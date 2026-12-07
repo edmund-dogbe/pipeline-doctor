@@ -1,0 +1,13 @@
+{$DOMAIN} {
+	encode gzip
+
+	# Only these paths are public. Everything else (editor, API) gets 404.
+	@public path /webhook/* /webhook-test/* /webhook-waiting/* /healthz
+	handle @public {
+		reverse_proxy n8n:5678
+	}
+
+	handle {
+		respond "Not found" 404
+	}
+}

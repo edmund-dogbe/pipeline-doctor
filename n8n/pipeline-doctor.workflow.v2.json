@@ -1,0 +1,362 @@
+{
+  "name": "Pipeline Doctor",
+  "nodes": [
+    {
+      "id": "fffbf3b4-7463-429d-9736-5158e481786d",
+      "name": "GitHub Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "630e5eaa-f6f9-450e-bcf9-65c4da239c50",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pipeline-doctor",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "8a8887b3-18ce-4207-85c3-cfd66c7d234a",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Reject anything GitHub didn't sign with GITHUB_WEBHOOK_SECRET.\n// Needs \"Raw Body\" ON in the GitHub Webhook node (Options), so we HMAC the exact bytes GitHub sent.\nconst crypto = require('crypto');\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst signature = headers['x-hub-signature-256'] || '';\nconst secret = $env.GITHUB_WEBHOOK_SECRET;\nif (!secret) throw new Error('GITHUB_WEBHOOK_SECRET is not set in the n8n container');\n\n// Unsigned request (scanner, curl, someone guessing the URL): drop it quietly.\nif (!signature.startsWith('sha256=')) return [];\n\nlet raw;\ntry {\n  raw = await this.helpers.getBinaryDataBuffer(0, 'data');\n} catch (e) {\n  raw = item.binary?.data?.data ? Buffer.from(item.binary.data.data, 'base64') : null;\n}\nif (!raw || raw.length === 0) {\n  throw new Error('No raw body. Turn on Options > Raw Body in the GitHub Webhook node.');\n}\n\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst valid = signature.length === expected.length &&\n  crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));\n\n// Signed, but with the wrong secret: make it visible in Executions.\nif (!valid) throw new Error('Bad webhook signature: check the Secret in GitHub matches GITHUB_WEBHOOK_SECRET');\n\n// Parse the body from the bytes we just verified.\nreturn [{\n  json: {\n    event: headers['x-github-event'],\n    delivery: headers['x-github-delivery'],\n    body: JSON.parse(raw.toString('utf8')),\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "23218d04-6050-473f-b951-cb8da3362743",
+      "name": "Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body;\n\n// GitHub sends a \"ping\" when you create the webhook. It has no workflow_run, so ignore it.\nif (!b || !b.workflow_run) return [];\n\nconst run = b.workflow_run;\nreturn [{\n  json: {\n    action: b.action,\n    repo: b.repository.full_name,\n    run_id: run.id,\n    run_url: run.html_url,\n    workflow_name: run.name,\n    workflow_path: run.path,\n    branch: run.head_branch,\n    head_sha: run.head_sha,\n    conclusion: run.conclusion,\n    event: run.event,\n    is_fork: run.head_repository?.full_name !== b.repository.full_name,\n    is_doctor_branch: (run.head_branch || '').startsWith('doctor/'),\n  },\n}];"
+      }
+    },
+    {
+      "id": "2b098efe-f78c-436c-9ff9-64b11bf86865",
+      "name": "Is failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "93700a7b-1297-4b98-9047-b0699f0862bb",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "7c261374-c952-412a-afc5-e018a0ec66c4",
+              "leftValue": "={{ $json.conclusion }}",
+              "rightValue": "failure",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "7b21c07b-c45f-437a-8ec2-cfeac9f5427e",
+              "leftValue": "={{ $json.is_fork }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "78c318bb-3d3e-424a-b796-5f15b7433cc0",
+      "name": "List jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $json.repo }}/actions/runs/{{ $json.run_id }}/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "p7QzEo1h5lxit4BR",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "id": "947e12ae-5803-4e26-a372-845eb5b73632",
+      "name": "Pick failed job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const jobs = $input.first().json.jobs || [];\nconst failed = jobs.find(j => j.conclusion === 'failure');\nif (!failed) return [];\n\nconst step = (failed.steps || []).find(s => s.conclusion === 'failure');\nreturn [{\n  json: {\n    job_id: failed.id,\n    job_name: failed.name,\n    job_url: failed.html_url,\n    step_name: step ? step.name : 'unknown',\n  },\n}];"
+      }
+    },
+    {
+      "id": "25be21b4-7072-479d-9a4d-1ecbd50d0c04",
+      "name": "Get logs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Context').item.json.repo }}/actions/jobs/{{ $json.job_id }}/logs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "p7QzEo1h5lxit4BR",
+          "name": "GitHub PAT"
+        }
+      }
+    },
+    {
+      "id": "e9d6908d-d64f-4a87-bb49-5bfe05d04c04",
+      "name": "Download logs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1f62ad06-e0f1-4cc3-8558-802ab8c45dde",
+      "name": "Trim and redact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// Trim and redact\n// Turns the raw GitHub Actions job log into three short, secret-free fields:\n//   error_summary : 1-5 lines saying what actually failed\n//   log_excerpt   : up to 25 cleaned log lines ending at the error\n//   failure_type  : pytest | flake8 | dependency | syntax | workflow | unknown\n\nconst raw = String($input.first().json.data || '');\nlet failedStep = '';\ntry { failedStep = String($('Pick failed job').first().json.step_name || ''); } catch (e) { /* not available */ }\n\n// ---------- 1. Clean every line ----------\nfunction stripAnsi(line) {\n  let s = line\n    .replace(/\\x1b\\[[0-9;]*m/g, '')           // real colour codes\n    .replace(/\\[\\d{1,3}(?:;\\d{1,3})*m/g, ''); // leftovers that lost their ESC: \"[36;1m\", \"[0m\"\n  // Leftovers that lost the \"[\" too (\"36;1mpytest -q0m\"): strip the leading code,\n  // and then a trailing bare \"0m\" reset on that same line.\n  const lead = s.match(/^(\\s*)\\d{1,3}(?:;\\d{1,3})+m(?=\\S)/);\n  if (lead) s = lead[1] + s.slice(lead[0].length).replace(/(\\S)0m$/, '$1');\n  return s.replace(/\\b\\d{1,3}(?:;\\d{1,3})+m/g, '');\n}\n\nlet lines = raw.replace(/^﻿/, '').split(/\\r?\\n/).map(l =>\n  stripAnsi(l.replace(/^﻿/, '').replace(/^\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z\\s?/, ''))\n    .replace(/\\/home\\/runner\\/work\\/[^/\\s]+\\/[^/\\s]+\\//g, '')  // runner checkout path -> repo-relative path\n    .replace(/\\s+$/, ''));\n\n// ---------- 2. Drop everything from \"Post job cleanup.\" onwards ----------\nconst isErrorMarker = l => l.startsWith('##[error]');\nconst cleanupIdx = lines.findIndex(l => l.trim() === 'Post job cleanup.');\nif (cleanupIdx > -1 && lines.slice(0, cleanupIdx).some(isErrorMarker)) lines = lines.slice(0, cleanupIdx);\n\n// ---------- 3. Focus on the failed step ----------\nlet errIdx = -1;\nlines.forEach((l, i) => { if (isErrorMarker(l)) errIdx = i; });\nconst end = errIdx > -1 ? errIdx : lines.length - 1;\nconst wanted = failedStep.replace(/^Run\\s+/, '').trim();\nlet nearestRun = -1, exactRun = -1;\nfor (let i = end; i >= 0; i--) {\n  const m = lines[i].match(/^##\\[group\\]Run (.+)$/);\n  if (!m) continue;\n  if (nearestRun < 0) nearestRun = i;\n  if (wanted && m[1].trim() === wanted) { exactRun = i; break; }\n}\n// Exact step name first; otherwise the last \"Run\" step before the error (covers steps with a custom name:)\nconst start = exactRun > -1 ? exactRun : (nearestRun > -1 ? nearestRun : 0);\nconst focus = lines.slice(start, end + 1);\n\n// ---------- 4. Remove noise ----------\nconst NOISE = [\n  /^##\\[endgroup\\]/, /^##\\[group\\]/, /^shell: /, /^\\[command\\]/,\n  // pip\n  /^\\s*(Collecting|Downloading|Using cached|Requirement already satisfied|Installing collected packages|Successfully installed|Successfully uninstalled|Found existing installation|Uninstalling|Attempting uninstall|Obtaining|Preparing metadata|Getting requirements to build|Installing build dependencies|Installing backend dependencies|Building wheels? for|Created wheel|Stored in directory)\\b/,\n  /^\\s*[━─╸╺╾╼═■]+/,                 // pip progress bars\n  /^\\[notice\\] /,                      // \"A new release of pip is available\"\n  // npm\n  /^npm (WARN|notice|http|timing|verb)\\b/,\n  /^(added|removed|changed|audited) \\d+ packages?/, /^up to date\\b/,\n  /^\\d+ packages? (are|is) looking for funding/, /^\\s*run `npm fund`/, /^found \\d+ vulnerabilit/,\n];\nconst kept = [];\nlet inEnv = false, pendingCmd = null;\nfor (const l of focus) {\n  if (inEnv) { if (/^\\s+\\S/.test(l)) continue; inEnv = false; }\n  if (l.trim() === 'env:') { inEnv = true; continue; }\n  const run = l.match(/^##\\[group\\]Run (.+)$/);\n  if (run) { pendingCmd = run[1].trim(); continue; }\n  if (pendingCmd !== null && l.trim() === pendingCmd) { kept.push('$ ' + pendingCmd); pendingCmd = null; continue; }\n  if (NOISE.some(re => re.test(l))) continue;\n  kept.push(isErrorMarker(l) ? '[error] ' + l.slice('##[error]'.length) : l);\n}\n// Collapse blank lines\nconst cleaned = kept.filter((l, i, a) => l.trim() !== '' || (i > 0 && a[i - 1].trim() !== ''));\nwhile (cleaned.length && cleaned[0].trim() === '') cleaned.shift();\nwhile (cleaned.length && cleaned[cleaned.length - 1].trim() === '') cleaned.pop();\n\n// ---------- 5. Detect what failed ----------\nconst body = cleaned.filter(l => !l.startsWith('[error] '));\nconst text = body.join('\\n') + '\\n' + cleaned.filter(l => l.startsWith('[error] ')).join('\\n');\n\nconst pytestLines = [];\nconst sIdx = body.findIndex(l => /short test summary info/.test(l));\nif (sIdx > -1) {\n  for (const l of body.slice(sIdx + 1)) {\n    if (/^(=+|!+|\\d+ (failed|passed|error))/.test(l.trim())) break;\n    if (/^(FAILED|ERROR) /.test(l)) pytestLines.push(l.trim());\n  }\n}\nconst flake8Lines = body.filter(l => /^\\S+?:\\d+:\\d+: [A-Z]+\\d+ /.test(l.trim())).map(l => l.trim());\nconst pyErrRank = l => (/ModuleNotFoundError|No module named|SyntaxError|IndentationError/.test(l) ? 0 : /ImportError/.test(l) ? 1 : 2);\nconst pyErrLines = body\n  .filter(l => /\\b(ModuleNotFoundError|ImportError|SyntaxError|IndentationError)\\b|\\b(Error|ERROR):/.test(l))\n  .map(l => l.trim().replace(/^E\\s+/, ''))\n  .sort((a, b) => pyErrRank(a) - pyErrRank(b));\n\nlet failure_type = 'unknown';\nif (/ModuleNotFoundError|No module named|Could not find a version that satisfies|No matching distribution found|ResolutionImpossible|npm ERR! (code )?(E404|ERESOLVE)/.test(text)) failure_type = 'dependency';\nelse if (/\\b(SyntaxError|IndentationError|TabError)\\b/.test(text)) failure_type = 'syntax';\nelse if (pytestLines.length) failure_type = 'pytest';\nelse if (flake8Lines.length) failure_type = 'flake8';\nelse if (/Invalid workflow file|The workflow is not valid|Unable to resolve action|Unrecognized named-value|Can't find 'action\\.ya?ml'|Input required and not supplied/.test(text)) failure_type = 'workflow';\n\nconst short = l => (l.length > 180 ? l.slice(0, 177) + '...' : l);\nlet summary = (['dependency', 'syntax'].includes(failure_type) ? pyErrLines : [])\n  .concat(pytestLines, flake8Lines, pyErrLines);\nsummary = [...new Set(summary)].slice(0, 5).map(short);\nif (!summary.length) {\n  // Fallback: the 3 non-empty lines just before the error marker\n  summary = body.filter(l => l.trim() && !l.startsWith('$ ')).slice(-3).map(l => short(l.trim()));\n}\nif (!summary.length) summary = [raw ? 'No error lines found in the log' : 'No log text received'];\n\n// ---------- 6. Short excerpt: the 25 cleaned lines nearest the error ----------\nconst excerpt = cleaned.slice(-25).join('\\n');\n\n// ---------- 7. Redact anything that looks like a secret (every output field) ----------\nconst patterns = [\n  /AKIA[0-9A-Z]{16}/g,                                    // AWS access key IDs\n  /gh[pousr]_[A-Za-z0-9]{36,}/g,                          // GitHub tokens\n  /github_pat_[A-Za-z0-9_]{50,}/g,                        // fine-grained PATs\n  /\\d{8,10}:[A-Za-z0-9_-]{35}/g,                          // Telegram bot tokens\n  /sk-[A-Za-z0-9_-]{20,}/g,                               // Anthropic / OpenAI style keys\n  /(bearer\\s+)[A-Za-z0-9\\-._~+\\/]+=*/gi,                  // Authorization headers\n  /((?:password|passwd|secret|token|api[_-]?key)\\s*[:=]\\s*)\\S+/gi,\n];\nconst redact = s => patterns.reduce((t, p) =>\n  t.replace(p, (match, prefix) => (typeof prefix === 'string' ? prefix : '') + '[REDACTED]'), String(s));\n\nreturn [{\n  json: {\n    error_summary: redact(summary.join('\\n')),\n    log_excerpt: redact(excerpt),\n    failure_type: redact(failure_type),\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "e7498225-2d1a-41e8-8eb3-87ea4c3a3547",
+      "name": "Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        -100
+      ],
+      "webhookId": "987ed9db-4601-44a0-a0e0-c2b595dd9d62",
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ (() => {\n  const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  const ctx = $('Context').item.json;\n  const job = $('Pick failed job').item.json;\n  const repoName = String(ctx.repo || '').split('/').pop();\n  const bullets = String($json.error_summary || '').split('\\n')\n    .filter(l => l.trim() !== '')\n    .map(l => '• ' + esc(l))\n    .join('\\n') || '• (no error lines found)';\n  const head = [\n    '🔴 <b>CI failed</b> · <code>' + esc(repoName) + '</code>',\n    '🌿 Branch: <code>' + esc(ctx.branch) + '</code>',\n    '⚙️ ' + esc(ctx.workflow_name) + ' → ' + esc(job.job_name) + ' → <i>' + esc(job.step_name) + '</i>',\n    '🏷️ Type: ' + esc($json.failure_type),\n    '',\n    '<b>❌ What failed</b>',\n    bullets,\n    '',\n    '<b>📄 Key log lines</b>',\n  ].join('\\n');\n  const link = '<a href=\"' + esc(ctx.run_url).replace(/\"/g, '&quot;') + '\">🔗 Open the run on GitHub</a>';\n  const LIMIT = 3500;\n  let lines = String($json.log_excerpt || '').split('\\n');\n  const build = () => head + '\\n<pre>' + esc(lines.join('\\n')) + '</pre>\\n\\n' + link;\n  let msg = build();\n  // Too long? Drop log lines from the TOP so the lines nearest the error survive.\n  while (msg.length > LIMIT && lines.length > 1) { lines.shift(); msg = build(); }\n  // Still too long (one huge line)? Keep the end of that line.\n  while (msg.length > LIMIT && lines[0].length > 1) {\n    lines = ['…' + lines[0].slice(msg.length - LIMIT + 2)];\n    msg = build();\n  }\n  return msg;\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "1mhu09kHyadZPapT",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GitHub Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Context": {
+      "main": [
+        [
+          {
+            "node": "Is failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is failure?": {
+      "main": [
+        [
+          {
+            "node": "List jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "List jobs": {
+      "main": [
+        [
+          {
+            "node": "Pick failed job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick failed job": {
+      "main": [
+        [
+          {
+            "node": "Get logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get logs": {
+      "main": [
+        [
+          {
+            "node": "Download logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trim and redact": {
+      "main": [
+        [
+          {
+            "node": "Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download logs": {
+      "main": [
+        [
+          {
+            "node": "Trim and redact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

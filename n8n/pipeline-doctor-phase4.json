@@ -1,0 +1,342 @@
+{
+  "name": "Pipeline Doctor",
+  "nodes": [
+    {
+      "id": "fffbf3b4-7463-429d-9736-5158e481786d",
+      "name": "GitHub Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "630e5eaa-f6f9-450e-bcf9-65c4da239c50",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pipeline-doctor",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      }
+    },
+    {
+      "id": "8a8887b3-18ce-4207-85c3-cfd66c7d234a",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Reject anything GitHub didn't sign with GITHUB_WEBHOOK_SECRET.\n// Needs \"Raw Body\" ON in the GitHub Webhook node (Options), so we HMAC the exact bytes GitHub sent.\nconst crypto = require('crypto');\n\nconst item = $input.first();\nconst headers = item.json.headers || {};\nconst signature = headers['x-hub-signature-256'] || '';\nconst secret = $env.GITHUB_WEBHOOK_SECRET;\nif (!secret) throw new Error('GITHUB_WEBHOOK_SECRET is not set in the n8n container');\n\n// Unsigned request (scanner, curl, someone guessing the URL): drop it quietly.\nif (!signature.startsWith('sha256=')) return [];\n\nlet raw;\ntry {\n  raw = await this.helpers.getBinaryDataBuffer(0, 'data');\n} catch (e) {\n  raw = item.binary?.data?.data ? Buffer.from(item.binary.data.data, 'base64') : null;\n}\nif (!raw || raw.length === 0) {\n  throw new Error('No raw body. Turn on Options > Raw Body in the GitHub Webhook node.');\n}\n\nconst expected = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst valid = signature.length === expected.length &&\n  crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));\n\n// Signed, but with the wrong secret: make it visible in Executions.\nif (!valid) throw new Error('Bad webhook signature: check the Secret in GitHub matches GITHUB_WEBHOOK_SECRET');\n\n// Parse the body from the bytes we just verified.\nreturn [{\n  json: {\n    event: headers['x-github-event'],\n    delivery: headers['x-github-delivery'],\n    body: JSON.parse(raw.toString('utf8')),\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "23218d04-6050-473f-b951-cb8da3362743",
+      "name": "Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body;\n\n// GitHub sends a \"ping\" when you create the webhook. It has no workflow_run, so ignore it.\nif (!b || !b.workflow_run) return [];\n\nconst run = b.workflow_run;\nreturn [{\n  json: {\n    action: b.action,\n    repo: b.repository.full_name,\n    run_id: run.id,\n    run_url: run.html_url,\n    workflow_name: run.name,\n    workflow_path: run.path,\n    branch: run.head_branch,\n    head_sha: run.head_sha,\n    conclusion: run.conclusion,\n    event: run.event,\n    is_fork: run.head_repository?.full_name !== b.repository.full_name,\n    is_doctor_branch: (run.head_branch || '').startsWith('doctor/'),\n  },\n}];"
+      }
+    },
+    {
+      "id": "2b098efe-f78c-436c-9ff9-64b11bf86865",
+      "name": "Is failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "93700a7b-1297-4b98-9047-b0699f0862bb",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "completed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "7c261374-c952-412a-afc5-e018a0ec66c4",
+              "leftValue": "={{ $json.conclusion }}",
+              "rightValue": "failure",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "7b21c07b-c45f-437a-8ec2-cfeac9f5427e",
+              "leftValue": "={{ $json.is_fork }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "78c318bb-3d3e-424a-b796-5f15b7433cc0",
+      "name": "List jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $json.repo }}/actions/runs/{{ $json.run_id }}/jobs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "947e12ae-5803-4e26-a372-845eb5b73632",
+      "name": "Pick failed job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const jobs = $input.first().json.jobs || [];\nconst failed = jobs.find(j => j.conclusion === 'failure');\nif (!failed) return [];\n\nconst step = (failed.steps || []).find(s => s.conclusion === 'failure');\nreturn [{\n  json: {\n    job_id: failed.id,\n    job_name: failed.name,\n    job_url: failed.html_url,\n    step_name: step ? step.name : 'unknown',\n  },\n}];"
+      }
+    },
+    {
+      "id": "25be21b4-7072-479d-9a4d-1ecbd50d0c04",
+      "name": "Get logs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "url": "=https://api.github.com/repos/{{ $('Context').item.json.repo }}/actions/jobs/{{ $json.job_id }}/logs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "e9d6908d-d64f-4a87-bb49-5bfe05d04c04",
+      "name": "Download logs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1f62ad06-e0f1-4cc3-8558-802ab8c45dde",
+      "name": "Trim and redact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.data || '';\n\n// Remove the timestamp GitHub puts at the start of every line\nlet lines = raw.split('\\n').map(l => l.replace(/^\\d{4}-\\d{2}-\\d{2}T\\S+\\s/, ''));\n\n// Keep the area around the LAST \"##[error]\" marker, or the last 150 lines\nconst errIdx = lines.map(l => l.includes('##[error]')).lastIndexOf(true);\nlines = errIdx > -1\n  ? lines.slice(Math.max(0, errIdx - 120), errIdx + 10)\n  : lines.slice(-150);\n\nlet text = lines.join('\\n');\n\n// Redact anything that looks like a secret before it leaves your server\nconst patterns = [\n  /AKIA[0-9A-Z]{16}/g,                                    // AWS access key IDs\n  /gh[pousr]_[A-Za-z0-9]{36,}/g,                          // GitHub tokens\n  /github_pat_[A-Za-z0-9_]{50,}/g,                        // fine-grained PATs\n  /\\d{8,10}:[A-Za-z0-9_-]{35}/g,                          // Telegram bot tokens\n  /sk-[A-Za-z0-9_-]{20,}/g,                               // Anthropic / OpenAI style keys\n  /(bearer\\s+)[A-Za-z0-9\\-._~+\\/]+=*/gi,                  // Authorization headers\n  /((?:password|passwd|secret|token|api[_-]?key)\\s*[:=]\\s*)\\S+/gi,\n];\nfor (const p of patterns) {\n  text = text.replace(p, (match, prefix) =>\n    (typeof prefix === 'string' ? prefix : '') + '[REDACTED]');\n}\n\nreturn [{ json: { log_excerpt: text } }];"
+      }
+    },
+    {
+      "id": "e7498225-2d1a-41e8-8eb3-87ea4c3a3547",
+      "name": "Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        -100
+      ],
+      "webhookId": "987ed9db-4601-44a0-a0e0-c2b595dd9d62",
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=🚨 CI failed\nRepo: {{ $('Context').item.json.repo }}\nBranch: {{ $('Context').item.json.branch }}\nWorkflow: {{ $('Context').item.json.workflow_name }}\nJob / step: {{ $('Pick failed job').item.json.job_name }} / {{ $('Pick failed job').item.json.step_name }}\nRun: {{ $('Context').item.json.run_url }}\n\n{{ $json.log_excerpt.slice(-3000) }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "GitHub Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Context": {
+      "main": [
+        [
+          {
+            "node": "Is failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is failure?": {
+      "main": [
+        [
+          {
+            "node": "List jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "List jobs": {
+      "main": [
+        [
+          {
+            "node": "Pick failed job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick failed job": {
+      "main": [
+        [
+          {
+            "node": "Get logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get logs": {
+      "main": [
+        [
+          {
+            "node": "Download logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trim and redact": {
+      "main": [
+        [
+          {
+            "node": "Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download logs": {
+      "main": [
+        [
+          {
+            "node": "Trim and redact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

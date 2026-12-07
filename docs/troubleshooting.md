@@ -1,0 +1,63 @@
+# Troubleshooting
+
+Start in two places:
+
+- **GitHub:** repository **Settings → Webhooks → your webhook → Recent Deliveries** shows what GitHub sent and what came back.
+- **n8n:** the **Executions** tab (through the SSM tunnel). Click a run, then click any node to see its input, its output or its error.
+
+## GitHub shows a failed delivery
+
+| What you see | Cause | Fix |
+|---|---|---|
+| **404** | The workflow isn't published. Saving only creates a draft. | Open the workflow and click **Publish**. |
+| **404** | Wrong Payload URL. | It must be `https://<your domain>/webhook/pipeline-doctor`. |
+| **Timeout** or **connection refused** | DNS doesn't point at the server yet, or the stack isn't running. | `nslookup <your domain>` should return the server's IP. On the server, run `docker compose ps`. |
+| **SSL error** | Caddy couldn't get a certificate. | Port 80 must be reachable and DNS must be correct. Check `docker compose logs caddy`. |
+
+## The delivery shows 200, but no Telegram message arrives
+
+A 200 only means n8n received the event. Open **Executions** and find the run.
+
+| What you see | Cause | Fix |
+|---|---|---|
+| No execution at all | The run succeeded, came from a fork, or the event wasn't "completed". This is expected. | Only completed, failed runs from your own repository produce alerts. |
+| **Verify signature**: "Bad webhook signature" | The webhook's Secret in GitHub doesn't match `GITHUB_WEBHOOK_SECRET` in `docker/.env`. | Make them identical, run `docker compose up -d`, then **Redeliver** in GitHub. |
+| **Verify signature**: "GITHUB_WEBHOOK_SECRET is not set" | The variable is missing in `.env`, or the containers weren't recreated after editing it. | Fix `.env`, then run `docker compose up -d`. A plain `restart` doesn't reload `.env`. |
+| **List jobs** or **Get logs**: 401 or 403 | The GitHub token has expired, lacks **Actions: Read**, or doesn't include this repository. | Fix the token on GitHub. If you regenerated it, update the `GitHub PAT` credential. |
+| **List jobs**: "Credentials not found" | The credential isn't attached to the node after import. | Open the node, choose `GitHub PAT`, then Save and Publish. |
+| **Telegram alert**: "chat not found" | Wrong `TELEGRAM_CHAT_ID`, or you never messaged the bot. | Send the bot a message, then repeat step 1 of the [setup](setup.md#1-collect-your-secrets). |
+| **Telegram alert**: "can't parse entities" | The message contains HTML that Telegram rejects. | Please [open an issue](https://github.com/edmund-dogbe/pipeline-doctor/issues) and attach the execution's input. |
+
+## The alert says "🩺 Diagnosis unavailable"
+
+The AI step failed and the alert was sent without it. In **Executions**, open **Validate diagnosis**. Its `problems` output shows the reason.
+
+| Reason contains | Fix |
+|---|---|
+| `401`, `authentication`, `invalid x-api-key` | The Anthropic key is wrong. Use a Console API key (it starts with `sk-ant-api`) in the `Anthropic` credential. |
+| `credit balance` | Add credits in the Anthropic Console. |
+| `model` not found | The model ID in the **Anthropic Chat Model** node isn't available to your account. Pick another one. |
+| `Failed to parse` or `output parser` | The AI's answer didn't match the schema. Run it again. If it keeps happening, open an issue. |
+| `429` or `overloaded` | Rate limited or busy. The next failure will usually work. |
+
+## The diagnosis is there, but "Needs a human"
+
+Either the AI said the fix is outside the code (secrets, outages, runner problems), or its confidence was under 60%, or every change it proposed was dropped by the safety checks. The dropped changes and the reasons are listed in **Validate diagnosis → problems**.
+
+## Can't open the n8n editor
+
+- **The tunnel command fails with "SessionManagerPlugin is not found".** Install the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
+- **The tunnel fails with "TargetNotConnected".** The server is still booting, or the SSM agent can't reach AWS. Wait a few minutes, then check the instance in the EC2 console.
+- **localhost:5678 doesn't load.** The tunnel must stay open while you use the editor. Restart it.
+- **The editor isn't at `https://<your domain>`.** That's on purpose: only webhook paths are public.
+
+## Useful server commands
+
+Run these on the server, from `/opt/pipeline-doctor/docker`, as the `ubuntu` user:
+
+```bash
+docker compose ps                 # are all three containers running?
+docker compose logs -f n8n        # n8n logs
+docker compose logs caddy         # HTTPS and certificate problems
+docker compose up -d              # apply .env or docker-compose.yml changes
+```

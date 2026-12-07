@@ -1,0 +1,192 @@
+﻿2026-12-02T09:40:18.4267989Z Current runner version: '2.338.2'
+2026-12-02T09:40:18.4330584Z ##[group]Runner Image Provisioner
+2026-12-02T09:40:18.4331749Z Hosted Compute Agent
+2026-12-02T09:40:18.4332552Z Version: 20261111.635
+2026-12-02T09:40:18.4333471Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-02T09:40:18.4335158Z Build Date: 2026-11-11T01:49:01Z
+2026-12-02T09:40:18.4336097Z Worker ID: {2dc4992d-5ecb-452e-82e1-c69ae526c10f}
+2026-12-02T09:40:18.4337241Z Region: centralus
+2026-12-02T09:40:18.4337989Z Cloud: Azure
+2026-12-02T09:40:18.4338758Z ##[endgroup]
+2026-12-02T09:40:18.4340883Z ##[group]Operating System
+2026-12-02T09:40:18.4341711Z Ubuntu
+2026-12-02T09:40:18.4342496Z 26.04.1
+2026-12-02T09:40:18.4343174Z LTS
+2026-12-02T09:40:18.4344119Z ##[endgroup]
+2026-12-02T09:40:18.4344934Z ##[group]Runner Image
+2026-12-02T09:40:18.4345760Z Image: ubuntu-26.04
+2026-12-02T09:40:18.4346658Z Version: 20261129.15.1
+2026-12-02T09:40:18.4348352Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-02T09:40:18.4350508Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-02T09:40:18.4351812Z ##[endgroup]
+2026-12-02T09:40:18.4353539Z ##[group]GITHUB_TOKEN Permissions
+2026-12-02T09:40:18.4356808Z Contents: read
+2026-12-02T09:40:18.4357706Z Metadata: read
+2026-12-02T09:40:18.4358444Z Packages: read
+2026-12-02T09:40:18.4359741Z ##[endgroup]
+2026-12-02T09:40:18.4362636Z Secret source: Actions
+2026-12-02T09:40:18.4364194Z Cache mode: write
+2026-12-02T09:40:18.4365447Z Prepare workflow directory
+2026-12-02T09:40:18.5139111Z Prepare all required actions
+2026-12-02T09:40:18.5350636Z Getting action download info
+2026-12-02T09:40:18.9097502Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-02T09:40:19.1009141Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+2026-12-02T09:40:19.4221870Z Complete job name: test
+2026-12-02T09:40:19.5085670Z ##[group]Run actions/checkout@v4
+2026-12-02T09:40:19.5086682Z with:
+2026-12-02T09:40:19.5087347Z   repository: edmund-dogbe/pipeline-doctor-demo
+2026-12-02T09:40:19.5092105Z   token: ***
+2026-12-02T09:40:19.5092701Z   ssh-strict: true
+2026-12-02T09:40:19.5093315Z   ssh-user: git
+2026-12-02T09:40:19.5094054Z   persist-credentials: true
+2026-12-02T09:40:19.5094735Z   clean: true
+2026-12-02T09:40:19.5095343Z   sparse-checkout-cone-mode: true
+2026-12-02T09:40:19.5096028Z   fetch-depth: 1
+2026-12-02T09:40:19.5096598Z   fetch-tags: false
+2026-12-02T09:40:19.5097170Z   show-progress: true
+2026-12-02T09:40:19.5097802Z   lfs: false
+2026-12-02T09:40:19.5098368Z   submodules: false
+2026-12-02T09:40:19.5098948Z   set-safe-directory: true
+2026-12-02T09:40:19.5099889Z   allow-unsafe-pr-checkout: false
+2026-12-02T09:40:19.5100720Z ##[endgroup]
+2026-12-02T09:40:19.7569123Z Syncing repository: edmund-dogbe/pipeline-doctor-demo
+2026-12-02T09:40:19.7572908Z ##[group]Getting Git version info
+2026-12-02T09:40:19.7575468Z Working directory is '/home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo'
+2026-12-02T09:40:19.7578308Z [command]/usr/bin/git version
+2026-12-02T09:40:19.7675801Z git version 2.56.1
+2026-12-02T09:40:19.7707350Z ##[endgroup]
+2026-12-02T09:40:19.7719761Z Temporarily overriding HOME='/home/runner/work/_temp/d62465ac-7a5a-4333-9a73-ae09f230afc9' before making global git config changes
+2026-12-02T09:40:19.7723220Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-02T09:40:19.7748908Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo
+2026-12-02T09:40:19.7837743Z Deleting the contents of '/home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo'
+2026-12-02T09:40:19.7856334Z ##[group]Initializing the repository
+2026-12-02T09:40:19.7861240Z [command]/usr/bin/git init /home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo
+2026-12-02T09:40:19.8006315Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-02T09:40:19.8027078Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-02T09:40:19.8037589Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-02T09:40:19.8055586Z hint: call:
+2026-12-02T09:40:19.8066259Z hint:
+2026-12-02T09:40:19.8067862Z hint: 	git config --global init.defaultBranch <name>
+2026-12-02T09:40:19.8070211Z hint:
+2026-12-02T09:40:19.8071869Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-02T09:40:19.8077736Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-02T09:40:19.8079733Z hint:
+2026-12-02T09:40:19.8080821Z hint: 	git branch -m <name>
+2026-12-02T09:40:19.8082654Z hint:
+2026-12-02T09:40:19.8087085Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-02T09:40:19.8090669Z Initialized empty Git repository in /home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo/.git/
+2026-12-02T09:40:19.8112557Z [command]/usr/bin/git remote add origin https://github.com/edmund-dogbe/pipeline-doctor-demo
+2026-12-02T09:40:19.8116768Z ##[endgroup]
+2026-12-02T09:40:19.8118408Z ##[group]Disabling automatic garbage collection
+2026-12-02T09:40:19.8120353Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-02T09:40:19.8196034Z ##[endgroup]
+2026-12-02T09:40:19.8197766Z ##[group]Setting up auth
+2026-12-02T09:40:19.8238205Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-02T09:40:19.8260396Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-02T09:40:19.8840105Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-02T09:40:19.8907446Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-02T09:40:19.9210029Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-02T09:40:19.9244962Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-02T09:40:19.9491543Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-02T09:40:19.9537739Z ##[endgroup]
+2026-12-02T09:40:19.9540310Z ##[group]Fetching the repository
+2026-12-02T09:40:19.9549556Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +b185d0bb059a067ddd08caebf9bd812c55d095f6:refs/remotes/origin/break/lint-error
+2026-12-02T09:40:20.2447037Z From https://github.com/edmund-dogbe/pipeline-doctor-demo
+2026-12-02T09:40:20.2456277Z  * [new ref]         b185d0bb059a067ddd08caebf9bd812c55d095f6 -> origin/break/lint-error
+2026-12-02T09:40:20.2469514Z ##[endgroup]
+2026-12-02T09:40:20.2473031Z ##[group]Determining the checkout info
+2026-12-02T09:40:20.2475975Z ##[endgroup]
+2026-12-02T09:40:20.2477864Z [command]/usr/bin/git sparse-checkout disable
+2026-12-02T09:40:20.2482619Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-02T09:40:20.2511523Z ##[group]Checking out the ref
+2026-12-02T09:40:20.2515481Z [command]/usr/bin/git checkout --progress --force -B break/lint-error refs/remotes/origin/break/lint-error
+2026-12-02T09:40:20.2576407Z Switched to a new branch 'break/lint-error'
+2026-12-02T09:40:20.2586021Z branch 'break/lint-error' set up to track 'origin/break/lint-error'.
+2026-12-02T09:40:20.2593547Z ##[endgroup]
+2026-12-02T09:40:20.2632705Z [command]/usr/bin/git log -1 --format=%H
+2026-12-02T09:40:20.2655562Z b185d0bb059a067ddd08caebf9bd812c55d095f6
+2026-12-02T09:40:20.3095190Z ##[group]Run actions/setup-python@v5
+2026-12-02T09:40:20.3096588Z with:
+2026-12-02T09:40:20.3097584Z   python-version: 3.12
+2026-12-02T09:40:20.3098913Z   check-latest: false
+2026-12-02T09:40:20.3109613Z   token: ***
+2026-12-02T09:40:20.3110678Z   update-environment: true
+2026-12-02T09:40:20.3111951Z   allow-prereleases: false
+2026-12-02T09:40:20.3113159Z   freethreaded: false
+2026-12-02T09:40:20.3114508Z ##[endgroup]
+2026-12-02T09:40:20.4834479Z (node:2166) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-02T09:40:20.4880847Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-02T09:40:20.4898510Z ##[group]Installed versions
+2026-12-02T09:40:20.4926632Z Successfully set up CPython (3.12.16)
+2026-12-02T09:40:20.4929171Z ##[endgroup]
+2026-12-02T09:40:20.5201570Z ##[group]Run pip install -r requirements.txt
+2026-12-02T09:40:20.5204158Z [36;1mpip install -r requirements.txt[0m
+2026-12-02T09:40:20.5365478Z shell: /usr/bin/bash -e {0}
+2026-12-02T09:40:20.5367215Z env:
+2026-12-02T09:40:20.5368834Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:20.5371396Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-02T09:40:20.5374033Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:20.5376308Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:20.5378630Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:20.5380954Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-02T09:40:20.5382895Z ##[endgroup]
+2026-12-02T09:40:23.9436796Z Collecting pytest (from -r requirements.txt (line 1))
+2026-12-02T09:40:24.0115721Z   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+2026-12-02T09:40:24.0383725Z Collecting flake8 (from -r requirements.txt (line 2))
+2026-12-02T09:40:24.0541109Z   Downloading flake8-7.5.0-py2.py3-none-any.whl.metadata (3.8 kB)
+2026-12-02T09:40:24.0735613Z Collecting iniconfig>=2 (from pytest->-r requirements.txt (line 1))
+2026-12-02T09:40:24.0888739Z   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+2026-12-02T09:40:24.1110527Z Collecting packaging>=24 (from pytest->-r requirements.txt (line 1))
+2026-12-02T09:40:24.1264994Z   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+2026-12-02T09:40:24.1460500Z Collecting pluggy<2,>=1.6 (from pytest->-r requirements.txt (line 1))
+2026-12-02T09:40:24.1614104Z   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+2026-12-02T09:40:24.1862961Z Collecting pygments>=2.15 (from pytest->-r requirements.txt (line 1))
+2026-12-02T09:40:24.2014705Z   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+2026-12-02T09:40:24.2205846Z Collecting mccabe<0.8.0,>=0.7.0 (from flake8->-r requirements.txt (line 2))
+2026-12-02T09:40:24.2358951Z   Downloading mccabe-0.7.0-py2.py3-none-any.whl.metadata (5.0 kB)
+2026-12-02T09:40:24.2554144Z Collecting pycodestyle<2.16.0,>=2.15.0 (from flake8->-r requirements.txt (line 2))
+2026-12-02T09:40:24.2707444Z   Downloading pycodestyle-2.15.0-py2.py3-none-any.whl.metadata (4.5 kB)
+2026-12-02T09:40:24.2915149Z Collecting pyflakes<4.2.0,>=4.1.0 (from flake8->-r requirements.txt (line 2))
+2026-12-02T09:40:24.3066965Z   Downloading pyflakes-4.1.0-py2.py3-none-any.whl.metadata (3.7 kB)
+2026-12-02T09:40:24.3286515Z Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+2026-12-02T09:40:24.3935831Z Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+2026-12-02T09:40:24.4120472Z Downloading flake8-7.5.0-py2.py3-none-any.whl (57 kB)
+2026-12-02T09:40:24.4317567Z Downloading mccabe-0.7.0-py2.py3-none-any.whl (7.3 kB)
+2026-12-02T09:40:24.4505900Z Downloading pycodestyle-2.15.0-py2.py3-none-any.whl (31 kB)
+2026-12-02T09:40:24.4692669Z Downloading pyflakes-4.1.0-py2.py3-none-any.whl (66 kB)
+2026-12-02T09:40:24.4878280Z Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+2026-12-02T09:40:24.5056381Z Downloading packaging-26.4-py3-none-any.whl (140 kB)
+2026-12-02T09:40:24.5266525Z Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+2026-12-02T09:40:24.5764065Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 28.3 MB/s  0:00:00
+2026-12-02T09:40:24.8057441Z Installing collected packages: pygments, pyflakes, pycodestyle, pluggy, packaging, mccabe, iniconfig, pytest, flake8
+2026-12-02T09:40:25.9083597Z 
+2026-12-02T09:40:25.9105716Z Successfully installed flake8-7.5.0 iniconfig-2.3.1 mccabe-0.7.0 packaging-26.4 pluggy-1.7.0 pycodestyle-2.15.0 pyflakes-4.1.0 pygments-2.21.0 pytest-9.2.0
+2026-12-02T09:40:25.9865256Z ##[group]Run flake8 app tests
+2026-12-02T09:40:25.9865707Z [36;1mflake8 app tests[0m
+2026-12-02T09:40:25.9890578Z shell: /usr/bin/bash -e {0}
+2026-12-02T09:40:25.9891019Z env:
+2026-12-02T09:40:25.9891408Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:25.9891953Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-02T09:40:25.9892469Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:25.9892927Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:25.9893415Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-02T09:40:25.9894089Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-02T09:40:25.9894536Z ##[endgroup]
+2026-12-02T09:40:26.5965917Z app/calc.py:1:1: F401 'os' imported but unused
+2026-12-02T09:40:26.6216525Z ##[error]Process completed with exit code 1.
+2026-12-02T09:40:26.6378220Z Post job cleanup.
+2026-12-02T09:40:26.7331295Z [command]/usr/bin/git version
+2026-12-02T09:40:26.7404964Z git version 2.56.1
+2026-12-02T09:40:26.7515219Z Temporarily overriding HOME='/home/runner/work/_temp/59c380b9-9bcf-48e2-951d-fdb9d9d532c1' before making global git config changes
+2026-12-02T09:40:26.7528531Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-02T09:40:26.7535510Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/pipeline-doctor-demo/pipeline-doctor-demo
+2026-12-02T09:40:26.7548915Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-02T09:40:26.7606555Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-02T09:40:26.8022674Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-02T09:40:26.8068778Z http.https://github.com/.extraheader
+2026-12-02T09:40:26.8093791Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-02T09:40:26.8160189Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-02T09:40:26.8905492Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-02T09:40:26.9003338Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-02T09:40:26.9388379Z Cleaning up orphan processes
+2026-12-02T09:40:26.9695464Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
