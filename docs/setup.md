@@ -10,7 +10,7 @@ This guide takes you from nothing to a Telegram alert, with a diagnosis, for eve
 - A domain or subdomain where you can add a DNS record, for example `doctor.example.com`.
 - A GitHub repository that uses Actions.
 - Telegram, on your phone or desktop.
-- An Anthropic API key from [console.anthropic.com](https://console.anthropic.com) → **API Keys**.
+- An API key for an AI model provider. The workflow uses Anthropic (Claude) out of the box. To use OpenAI, Gemini, a self-hosted model or another provider, see [models.md](models.md).
 
 Throughout this guide, `doctor.example.com` stands for your domain.
 
@@ -34,9 +34,10 @@ Create a [fine-grained personal access token](https://github.com/settings/person
 - **Permissions:** Actions **Read**, Contents **Read**. Metadata **Read** is added automatically.
 - Note the expiry date. Alerts stop working once the token expires.
 
-**Anthropic API key**
+**AI provider key**
 
-Create one at [console.anthropic.com](https://console.anthropic.com) → **API Keys**. Console keys start with `sk-ant-api`. The account needs credits.
+- **Anthropic (default):** create a key at [console.anthropic.com](https://console.anthropic.com) → **API Keys**. Console keys start with `sk-ant-api`. The account needs credits.
+- **Another provider:** get a key from that provider instead, or set up your own model server. [models.md](models.md) lists the options.
 
 **Three random values**
 
@@ -138,9 +139,9 @@ Go to **Credentials → Add credential** and create these three:
 |---|---|---|
 | **Header Auth** | `GitHub PAT` | Name: `Authorization` · Value: `Bearer <your GitHub token>` |
 | **Telegram API** | `Telegram account` | Access Token: your bot token |
-| **Anthropic** | `Anthropic` | API Key: your Anthropic key |
+| **Anthropic**, or your provider's type | `Anthropic` (any name works) | API Key: your key |
 
-Saving the Anthropic credential should show **"Connection tested successfully"**. If it doesn't, the key is wrong or the account has no credits.
+Saving the AI credential should show **"Connection tested successfully"**. If it doesn't, the key is wrong or the account has no credits.
 
 ## 7. Import the workflow
 
@@ -151,8 +152,10 @@ Saving the Anthropic credential should show **"Connection tested successfully"**
    | Node | Credential |
    |---|---|
    | List jobs, Get logs, List repo files, Fetch files | `GitHub PAT` |
-   | Anthropic Chat Model | `Anthropic` |
+   | Anthropic Chat Model | `Anthropic` (or your provider: see the note below) |
    | Telegram alert | `Telegram account` |
+
+   **Not using Claude?** Delete the **Anthropic Chat Model** node and connect your provider's chat model to the **Model** input of **Diagnose** instead. [models.md](models.md#switch-to-another-model) walks through it.
 
 4. Click **Save**, then **Publish**.
 

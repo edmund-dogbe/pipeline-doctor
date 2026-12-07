@@ -34,11 +34,14 @@ The AI step failed and the alert was sent without it. In **Executions**, open **
 
 | Reason contains | Fix |
 |---|---|
-| `401`, `authentication`, `invalid x-api-key` | The Anthropic key is wrong. Use a Console API key (it starts with `sk-ant-api`) in the `Anthropic` credential. |
-| `credit balance` | Add credits in the Anthropic Console. |
-| `model` not found | The model ID in the **Anthropic Chat Model** node isn't available to your account. Pick another one. |
-| `Failed to parse` or `output parser` | The AI's answer didn't match the schema. Run it again. If it keeps happening, open an issue. |
-| `429` or `overloaded` | Rate limited or busy. The next failure will usually work. |
+| `401`, `authentication`, `invalid api key` | The key in the AI credential is wrong. For Anthropic, use a Console API key (it starts with `sk-ant-api`). |
+| `credit balance`, `quota`, `billing` | Add credits or billing with your AI provider. |
+| `model` not found, or `does not exist` | Your account can't use that model ID. Choose another one in the chat model node under **Diagnose**. |
+| `Failed to parse` or `output parser` | The model's answer wasn't valid JSON in the expected shape. Raise the node's **Maximum Number of Tokens** to 8,000 or more. If it keeps happening, use a larger model (see [models.md](models.md#what-makes-a-good-model-for-this)). |
+| `temperature` is not supported | Some reasoning models reject a temperature setting. Remove **Sampling Temperature** from the chat model node's options. |
+| `context length`, `too many tokens` | The model's context window is too small. Lower `MAX_FILES` in **Find files** or `MAX_CHARS` in **Bundle context**, or use a model with a larger window. |
+| `ECONNREFUSED`, `ETIMEDOUT` (self-hosted model) | The n8n server can't reach your model server. Check its Base URL, and make sure the network allows traffic from the server to it. |
+| `429`, `rate limit`, `overloaded` | Rate limited or busy. The next failure will usually work. Turning on **Retry On Fail** in the Diagnose node's Settings also helps. |
 
 ## The diagnosis is there, but "Needs a human"
 

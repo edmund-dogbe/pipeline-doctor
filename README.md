@@ -2,7 +2,7 @@
 
 **When a GitHub Actions run fails, Pipeline Doctor sends you a Telegram message saying what broke, why, and how to fix it.**
 
-It runs on a small server you own: [n8n](https://n8n.io) on AWS EC2, set up with Terraform and Docker. Claude reads the failed job's log and the relevant files from your repository, then suggests a fix.
+It runs on a small server you own: [n8n](https://n8n.io) on AWS EC2, set up with Terraform and Docker. An AI model reads the failed job's log and the relevant files from your repository, then suggests a fix. Claude is the default, but you can use OpenAI, Gemini, Mistral, a self-hosted model through Ollama, or any chat model n8n supports. See [docs/models.md](docs/models.md).
 
 ```
 🔴 CI failed · my-app
@@ -32,7 +32,7 @@ Files: app/calc.py
 - **Fast alerts.** You get a message a few seconds after a run fails.
 - **Short, readable logs.** The alert shows only the lines that matter. Colour codes, setup noise and timestamps are stripped out.
 - **Secrets redacted.** Tokens, keys and passwords are removed from the log before it is sent to Telegram or the AI.
-- **AI diagnosis.** Claude gives the root cause, a category, a confidence score and a suggested fix.
+- **AI diagnosis with the model you choose.** It gives the root cause, a category, a confidence score and a suggested fix. You can use Claude, OpenAI, Gemini, a self-hosted model and more.
 - **Checked suggestions.** A fix is dropped if it touches files the AI never saw, deletes or skips tests, or weakens your CI.
 - **Signed webhooks only.** Requests without a valid GitHub signature are ignored.
 - **Locked-down server.** It has no SSH. Only the webhook paths are public, and the n8n editor is reached through an AWS SSM tunnel.
@@ -45,7 +45,7 @@ flowchart LR
     B --> C[Download the failed job's log]
     C --> D[Trim and redact the log]
     D --> E[Fetch related repo files]
-    E --> F[Claude diagnoses]
+    E --> F[AI model diagnoses]
     F --> G[Validate the suggestion]
     G --> H[Telegram alert]
 ```
@@ -54,9 +54,11 @@ flowchart LR
 
 ## Get started
 
-You need an AWS account, a domain name, a GitHub repository that uses Actions, a Telegram account and an Anthropic API key. Setup takes about an hour.
+You need an AWS account, a domain name, a GitHub repository that uses Actions, a Telegram account, and an API key for an AI provider (Anthropic by default) or your own model server. Setup takes about an hour.
 
 **👉 Follow [docs/setup.md](docs/setup.md)**
+
+Want a model other than Claude? See [docs/models.md](docs/models.md).
 
 Something not working? See [docs/troubleshooting.md](docs/troubleshooting.md).
 
@@ -65,7 +67,7 @@ Something not working? See [docs/troubleshooting.md](docs/troubleshooting.md).
 | Item | Approximate cost |
 |---|---|
 | EC2 `t4g.small`, 20 GB disk and a public IP (us-east-1, on-demand) | about $17 a month |
-| Claude diagnosis | a few cents per failed run |
+| AI diagnosis | a few cents per failed run with a hosted model (it depends on the model); free with your own model server |
 | Telegram, n8n, Caddy | free |
 
 These are AWS on-demand prices at the time of writing. Check current pricing for your region.
@@ -77,7 +79,7 @@ terraform/       AWS server: EC2, Elastic IP, security group, IAM role for SSM, 
 docker/          docker-compose.yml, Caddyfile and .env.example for the server
 n8n/             The n8n workflow to import, plus local tests and log fixtures
 examples/        A tiny Python repo you can use to try Pipeline Doctor
-docs/            Setup, how it works, troubleshooting
+docs/            Setup, choosing a model, how it works, troubleshooting
 ```
 
 Import **`n8n/pipeline-doctor.workflow.v3.json`**. The older files in `n8n/` are earlier versions of the workflow:
@@ -87,7 +89,7 @@ Import **`n8n/pipeline-doctor.workflow.v3.json`**. The older files in `n8n/` are
 
 ## Development
 
-The workflow's code nodes can be tested locally with Node.js 18 or later. The tests use saved logs and GitHub responses. They make no network calls, and the Anthropic API is mocked.
+The workflow's code nodes can be tested locally with Node.js 18 or later. The tests use saved logs and GitHub responses. They make no network calls, and the AI model is mocked.
 
 ```bash
 cd n8n
