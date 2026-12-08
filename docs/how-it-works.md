@@ -1,21 +1,24 @@
 # How it works
 
-Everything happens in one n8n workflow: [`n8n/pipeline-doctor.workflow.v3.json`](../n8n/pipeline-doctor.workflow.v3.json). Each step below is a node in it, and you can open any node in n8n to read or change its code.
+Everything happens in one n8n workflow: [`n8n/pipeline-doctor.workflow.v4.json`](../n8n/pipeline-doctor.workflow.v4.json). Each step below is a node in it, and you can open any node in n8n to read or change its code.
 
 ## The flow
 
 ```mermaid
 flowchart TD
-    W[GitHub Webhook] --> V[Verify signature]
-    V --> C[Context]
+    W[GitHub Webhook] --> V[Verify signature] --> C[Context]
     C --> F{Is failure?}
-    F -- no --> X((stop))
+    C --> DB{Doctor branch?}
     F -- yes --> J[List jobs] --> P[Pick failed job]
     P --> GL[Get logs] --> DL[Download logs] --> T[Trim and redact]
     T --> LR[List repo files] --> FF[Find files] --> FE[Fetch files] --> B[Bundle context]
     B --> D[Diagnose<br/>chat model + Structured Output Parser]
     D -- success or error --> VD[Validate diagnosis]
-    VD --> TG[Telegram alert]
+    VD --> TG[Telegram alert] --> OF{Offer fix?}
+    OF -- yes --> AA[Ask approval] --> WA[Wait for approval<br/>up to 24 hours]
+    WA -- approved --> BR[Create fix branch] --> CM[Commit files<br/>one at a time] --> PR[Create PR]
+    WA -- declined or expired --> NO[No changes made]
+    DB -- yes --> DR[Fix verified / still fails]
 ```
 
 ### 1. Receive and verify
@@ -25,7 +28,10 @@ flowchart TD
   - Requests with no signature are ignored.
   - Requests with the wrong signature fail with "Bad webhook signature", so you can see them in n8n's **Executions** tab.
 - **Context** picks out the fields used later: repo, branch, commit, run URL and workflow file.
-- **Is failure?** continues only if the run is `completed` with `failure`, and didn't come from a fork.
+- **Is failure?** continues only if all of these are true:
+  - The run is `completed` with `failure`.
+  - It didn't come from a fork.
+  - It isn't on a `doctor/` branch. Those are Pipeline Doctor's own fix branches (see step 9).
 
 ### 2. Get the log
 
@@ -79,7 +85,7 @@ If the AI call fails (bad key, no credits, timeout, or an answer that isn't vali
 
 **Validate diagnosis** checks every proposed change and drops it if:
 
-- The file wasn't one of the fetched files, so the AI can't invent paths.
+- The file wasn't one of the fetched files, so the AI can't invent paths or create new files.
 - The new content is empty, identical to the old content, or contains `[REDACTED]`.
 - The original file was truncated, so its full content is unknown.
 - It's a test file, and the change removes tests or asserts, or adds `skip` or `xfail`.
@@ -98,13 +104,63 @@ A diagnosis counts as **auto-fixable** only if the AI said so, at least one chan
 
 Paths and code are wrapped in `<code>` so Telegram doesn't turn `calc.py` into a link. Messages are kept under 3,500 characters: the oldest log lines are dropped first, and the AI's text is shortened only as a last resort.
 
+### 7. Ask for approval
+
+If the diagnosis is auto-fixable, **Ask approval** sends a second message. It contains:
+
+- The cause, fix, confidence and category.
+- A preview of each changed file (the first ~500 characters of its new content).
+- Two buttons: **✅ Create fix PR** and **❌ Decline**.
+
+The previews shrink as needed to keep the message under 3,500 characters.
+
+The workflow then pauses in **Wait for approval** for up to **24 hours**:
+
+- **Tapping a button** opens a short confirmation page in your browser and resumes the workflow. Each link only works for that one execution: it carries a token n8n generates for it.
+- **Declined:** you get "❌ Fix declined, no changes made".
+- **Nobody taps within 24 hours:** you get "⌛ Approval expired, no changes made".
+- **A second tap**, or a tap after the 24 hours, does nothing.
+
+> Why links and not in-chat buttons? n8n's built-in Telegram "send and wait" sends Markdown only, so it can't show HTML file previews. The link buttons resume the same paused workflow through n8n's `/webhook-waiting/` URL, which Caddy keeps public for this.
+
+### 8. Open the pull request
+
+After you approve:
+
+1. **Check fix branch.**
+   - If `doctor/fix-<run_id>` already exists, nothing is written. You get a link to the existing pull request instead.
+   - This happens when you re-run a failed job, because GitHub reuses the run ID. It means one run can never get two pull requests.
+2. **Create fix branch** creates `doctor/fix-<run_id>` from the failing commit.
+3. **Commit loop** commits the changed files **one at a time**.
+   - For each file, it reads the file's current SHA on the branch, then updates it through GitHub's Contents API.
+   - Workflow files go first. If GitHub refuses one, nothing else has been committed yet.
+   - Each commit message is `fix(ci): <root cause, 60 characters max> [pipeline-doctor]`.
+   - If any commit fails, the loop stops and no pull request is opened. Telegram tells you which file failed and why. For `.github/workflows/` files, it names the token permission you need.
+4. **Create PR** opens a pull request **into the branch that failed**, never into your default branch unless that's the one that failed.
+   - The description lists the cause, the fix, the confidence, the category, the changed files and a link to the failed run.
+   - It ends with: "Approved on Telegram. Review before merging: this PR is never auto-merged."
+5. Telegram gets "🔧 Fix PR opened" with a link.
+
+Every request body is built as a JavaScript object in a Code node. Quotes in the AI's text can't break the JSON.
+
+### 9. Verify the fix
+
+When CI finishes on a `doctor/` branch, **Doctor branch?** handles it:
+
+- **Only `push` runs count.** The run GitHub starts for the pull request is ignored, so you don't get duplicate messages.
+- **Only the branch's latest commit counts, and only if it is Pipeline Doctor's commit** (its message contains `[pipeline-doctor]`).
+  - Creating the branch also starts a run on the old, failing commit. That run is skipped, and so are runs for intermediate commits when a fix changes several files.
+- **Green:** you get "✅ Fix verified: CI is green on `doctor/fix-…`. PR: #…".
+- **Red:** you get "❌ The doctor's fix on `doctor/fix-…` still fails. Over to you: …".
+  - A failure on a `doctor/` branch is **never** diagnosed or offered another fix. This prevents loops.
+
 ## What leaves your server
 
 | Sent to | What |
 |---|---|
-| **Telegram** | The alert: the trimmed, redacted log and the diagnosis |
+| **Telegram** | The alert (the trimmed, redacted log and the diagnosis) and the approval message, which includes previews of the changed files |
 | **Your AI provider** (Anthropic by default) | The trimmed, redacted log, plus up to 6 repository files. A self-hosted model keeps all of this inside your network. |
-| **GitHub** | API calls with your token: reading jobs, logs and files |
+| **GitHub** | API calls with your token. Reads: jobs, logs, files and pull requests. Writes, **only after you approve**: a `doctor/` branch, its commits and a pull request. |
 
 > ⚠️ **Repository files are sent to the AI provider as they are. Only the log is redacted.** Don't use a hosted model on repositories whose code you can't share with that provider. Use a [self-hosted model](models.md#self-hosted-models) instead, and never commit secrets to a repository.
 
@@ -118,9 +174,15 @@ Paths and code are wrapped in `<code>` so Telegram doesn't turn `calc.py` into a
 | Auto-fix confidence threshold (60%) | `MIN_CONFIDENCE` in **Validate diagnosis** |
 | Instructions to the AI | **Diagnose** node → System message |
 | Alert text and layout | **Telegram alert** node → Text |
+| How long an approval stays open (24 hours) | **Wait for approval** node → Limit Wait Time. Also update "Expires in 24 hours" in **Prepare approval**. |
+| Fix branch name (`doctor/fix-<run_id>`) | `branch` in **Prepare approval**. Keep the `doctor/` prefix: loop protection and fix verification depend on it. |
+| Commit message and PR title | `message` in **Prepare commits** |
 
 ## Limits
 
 - Only the **first failed job** in a run is diagnosed.
 - Log trimming and failure types are tuned for Python (pytest and flake8). Other languages still get alerts and diagnoses, but with less precise log trimming.
-- Approving fixes and opening pull requests are not built yet (see the roadmap in the [README](../README.md)).
+- **Fixes only edit files the AI was shown.** A fix that needs a brand-new file is dropped by **Validate diagnosis**.
+- **Verification needs CI to run on pushes to `doctor/` branches.** If your workflow only runs on pushes to `main`, add `doctor/**` to its `on: push: branches:` list. Otherwise you'll only get the pull request run, which is ignored.
+- **The approval buttons stay in the Telegram message** after you answer, but they do nothing.
+- **Pull requests are never merged automatically.**

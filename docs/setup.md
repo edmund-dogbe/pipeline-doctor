@@ -1,6 +1,6 @@
 # Setup
 
-This guide takes you from nothing to a Telegram alert, with a diagnosis, for every failed GitHub Actions run. It takes about an hour.
+This guide takes you from nothing to a working Pipeline Doctor. Every failed GitHub Actions run gets a Telegram alert with a diagnosis, and, when the fix is safe, a one-tap pull request. It takes about an hour.
 
 **You need:**
 
@@ -31,8 +31,18 @@ Gather these before touching the server. Keep them in a password manager, not in
 Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
 
 - **Repository access:** only the repositories you want to watch.
-- **Permissions:** Actions **Read**, Contents **Read**. Metadata **Read** is added automatically.
-- Note the expiry date. Alerts stop working once the token expires.
+- **Permissions:**
+
+  | Permission | Access | Needed for |
+  |---|---|---|
+  | Actions | Read | Reading job logs |
+  | Contents | Read and write | Reading files; creating the fix branch and its commits |
+  | Pull requests | Read and write | Opening the fix pull request |
+  | Workflows | Read and write | *Optional.* Only for fixes to files in `.github/workflows/` |
+  | Metadata | Read | Added automatically |
+
+  For alerts and diagnoses only, Actions **Read** and Contents **Read** are enough. Approved fixes will then fail with a clear message.
+- Note the expiry date. Everything stops working once the token expires.
 
 **AI provider key**
 
@@ -145,15 +155,15 @@ Saving the AI credential should show **"Connection tested successfully"**. If it
 
 ## 7. Import the workflow
 
-1. Download [`n8n/pipeline-doctor.workflow.v3.json`](../n8n/pipeline-doctor.workflow.v3.json).
+1. Download [`n8n/pipeline-doctor.workflow.v4.json`](../n8n/pipeline-doctor.workflow.v4.json).
 2. In n8n, create a new workflow. In the **⋯** menu (top right), choose **Import from File** and select the file.
-3. Open each node below and choose the credential:
+3. Open each node below and choose the credential. Nodes without a credential show a red warning.
 
-   | Node | Credential |
+   | Credential | Nodes |
    |---|---|
-   | List jobs, Get logs, List repo files, Fetch files | `GitHub PAT` |
-   | Anthropic Chat Model | `Anthropic` (or your provider: see the note below) |
-   | Telegram alert | `Telegram account` |
+   | `GitHub PAT` | List jobs, Get logs, List repo files, Fetch files, Get doctor branch, Find doctor PR, Check fix branch, Find existing PR, Create fix branch, Get file SHA, Commit file, Create PR |
+   | `Telegram account` | Telegram alert, Ask approval, Send fix status, Send doctor result |
+   | `Anthropic` (or your provider: see the note below) | Anthropic Chat Model |
 
    **Not using Claude?** Delete the **Anthropic Chat Model** node and connect your provider's chat model to the **Model** input of **Diagnose** instead. [models.md](models.md#switch-to-another-model) walks through it.
 
@@ -185,7 +195,18 @@ git commit -am "Break add()"
 git push -u origin break/failing-test
 ```
 
-About a minute after the run fails, you should get a Telegram alert with a diagnosis. Other things worth trying:
+About a minute after the run fails, you should get two Telegram messages:
+
+1. **The alert,** with the diagnosis.
+2. **"🛠️ Approve this fix?",** with a preview of the change.
+
+Tap **✅ Create fix PR**. A browser tab confirms your answer; you can close it. Then:
+
+- **"🔧 Fix PR opened"** arrives with a link to a pull request from `doctor/fix-<run_id>` into `break/failing-test`.
+- **About a minute later, "✅ Fix verified"** arrives, once CI passes on the fix branch.
+- **Review and merge the pull request yourself.** Pipeline Doctor never merges.
+
+Other things worth trying:
 
 | Branch | Change | Expected diagnosis |
 |---|---|---|
@@ -201,13 +222,35 @@ To watch a run, open n8n's **Executions** tab. You can click any node to see exa
 - **Token expiry.** When your GitHub token expires, regenerate it and paste the new value into the `GitHub PAT` credential. Changing a token's permissions doesn't change its value.
 - **Upgrading n8n.** The version is pinned in `docker/docker-compose.yml`. Back up first, then change the tag and run `docker compose up -d`.
 - **Changing `.env`.** Use `docker compose up -d` to apply changes, not `docker compose restart`. Only `up` reloads `.env`.
-- **Backups.** Terraform creates an S3 bucket (see the `backup_bucket` output), and the server is allowed to write to it. A nightly job is not set up for you. This is one way to back up by hand:
-
-  ```bash
-  cd /opt/pipeline-doctor/docker
-  docker compose exec -T postgres pg_dump -U n8n n8n | gzip | \
-    aws s3 cp - "s3://<backup_bucket>/n8n-$(date +%F).sql.gz"
-  ```
-
-  To run it nightly, put the same line in a `cron` job. The bucket deletes backups after 30 days.
+- **Backups.** See [Backups](#backups) below.
 - **Tearing down.** Empty the backup bucket, then run `terraform destroy`.
+
+## Backups
+
+[`docker/backup.sh`](../docker/backup.sh) dumps n8n's database and uploads it to the S3 bucket Terraform created. Terraform already allows the server to write to that bucket, and the bucket deletes backups after 30 days.
+
+**Set it up once,** on the server as the `ubuntu` user:
+
+```bash
+cd /opt/pipeline-doctor/docker
+nano .env                     # set BACKUP_BUCKET to the backup_bucket Terraform output
+                              # (and AWS_REGION, if you didn't use us-east-1)
+./backup.sh                   # run it once: it prints "backup done: n8n-YYYY-MM-DD.sql.gz"
+
+# Every day at 02:00 server time (UTC), with a log in /home/ubuntu/backup.log
+( crontab -l 2>/dev/null | grep -v backup.sh
+  echo '0 2 * * * /opt/pipeline-doctor/docker/backup.sh >> /home/ubuntu/backup.log 2>&1' ) | crontab -
+```
+
+**Test a restore** without touching the live database, using a throwaway Postgres container:
+
+```bash
+aws s3 cp "s3://<backup_bucket>/n8n-YYYY-MM-DD.sql.gz" ~/restore-test.sql.gz
+docker run -d --rm --name restore-test -e POSTGRES_USER=n8n -e POSTGRES_PASSWORD=test -e POSTGRES_DB=n8n postgres:16
+sleep 10
+gunzip -c ~/restore-test.sql.gz | docker exec -i restore-test psql -q -v ON_ERROR_STOP=1 -U n8n -d n8n
+docker exec restore-test psql -U n8n -d n8n -At -c 'select count(*) from workflow_entity;'   # your workflow count
+docker stop restore-test && rm ~/restore-test.sql.gz      # --rm deletes the container and its data
+```
+
+A backup is only useful together with **`N8N_ENCRYPTION_KEY`**. Without it, a restored n8n can't decrypt your saved credentials.

@@ -47,6 +47,21 @@ The AI step failed and the alert was sent without it. In **Executions**, open **
 
 Either the AI said the fix is outside the code (secrets, outages, runner problems), or its confidence was under 60%, or every change it proposed was dropped by the safety checks. The dropped changes and the reasons are listed in **Validate diagnosis → problems**.
 
+## Approving fixes
+
+| What you see | Cause | Fix |
+|---|---|---|
+| No "Approve this fix?" message after the alert | The diagnosis wasn't auto-fixable (the alert says "Needs a human"), or the run was on a `doctor/` branch. | Expected. See [the section above](#the-diagnosis-is-there-but-needs-a-human). |
+| A button opens a page saying the execution "has finished already" | You already answered, or the 24 hours ran out. | Nothing to do. Each approval works once. |
+| A button opens a page with `Invalid token` | The link was changed or cut short. | Tap the button in Telegram instead of copying the link. |
+| A button's page doesn't load | `/webhook-waiting/*` isn't reachable from the internet. | Keep the `@public` paths in `docker/Caddyfile` as shipped, and check that `WEBHOOK_URL` in `docker-compose.yml` is `https://<your domain>/`. |
+| The execution shows **Waiting** in n8n | The workflow is waiting for your answer. | Expected. It continues when you tap a button, or after 24 hours. |
+| "⚠️ Couldn't create branch … 403" | The GitHub token can't write to the repository. | Give the token **Contents: Read and write**. |
+| "⚠️ Couldn't commit `.github/workflows/…`" | Changing workflow files needs an extra permission. | Give the token **Workflows: Read and write**, delete the `doctor/fix-…` branch, then re-run the failed job. |
+| "⚠️ The fix is committed …, but opening the pull request failed" | The token lacks **Pull requests: Read and write**, the failing branch was deleted, or a pull request already exists. | Fix the cause, then use the "Open the pull request by hand" link in the message. |
+| "ℹ️ A fix for this run already exists" | You re-ran a failed job. GitHub reuses the run ID, and so does the branch name. | Use the linked pull request. To start over, delete the `doctor/fix-…` branch on GitHub, then re-run the job. |
+| No "✅ Fix verified" message | Only **push** runs on the branch's latest commit count, and only if that commit is Pipeline Doctor's (its message contains `[pipeline-doctor]`). | Make sure your CI runs on pushes to `doctor/**` branches (see [Limits](how-it-works.md#limits)). After you push your own commit to the branch, it's yours: no more messages. |
+
 ## Can't open the n8n editor
 
 - **The tunnel command fails with "SessionManagerPlugin is not found".** Install the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html).
