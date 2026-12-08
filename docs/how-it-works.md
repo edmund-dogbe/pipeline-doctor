@@ -1,14 +1,15 @@
 # How it works
 
-Everything happens in one n8n workflow: [`n8n/pipeline-doctor.workflow.v4.json`](../n8n/pipeline-doctor.workflow.v4.json). Each step below is a node in it, and you can open any node in n8n to read or change its code.
+Everything happens in one n8n workflow: [`n8n/pipeline-doctor.workflow.v5.json`](../n8n/pipeline-doctor.workflow.v5.json). Each step below is a node in it, and you can open any node in n8n to read or change its code.
 
 ## The flow
 
 ```mermaid
 flowchart TD
-    W[GitHub Webhook] --> V[Verify signature] --> C[Context]
-    C --> F{Is failure?}
-    C --> DB{Doctor branch?}
+    W[GitHub App webhook] --> V[Verify signature] --> C[Context]
+    C --> IT[Get installation token]
+    IT --> F{Is failure?}
+    IT --> DB{Doctor branch?}
     F -- yes --> J[List jobs] --> P[Pick failed job]
     P --> GL[Get logs] --> DL[Download logs] --> T[Trim and redact]
     T --> LR[List repo files] --> FF[Find files] --> FE[Fetch files] --> B[Bundle context]
@@ -23,11 +24,14 @@ flowchart TD
 
 ### 1. Receive and verify
 
-- **GitHub Webhook.** GitHub sends a `workflow_run` event to `/webhook/pipeline-doctor`.
+- **GitHub App webhook.** The installed GitHub App sends a `workflow_run` event to `/webhook/pipeline-doctor`.
 - **Verify signature.** Checks the HMAC-SHA256 signature against `GITHUB_WEBHOOK_SECRET`.
   - Requests with no signature are ignored.
   - Requests with the wrong signature fail with "Bad webhook signature", so you can see them in n8n's **Executions** tab.
-- **Context** picks out the fields used later: repo, branch, commit, run URL and workflow file.
+- **Context** picks out the fields used later: repo, branch, commit, run URL, workflow file and GitHub App installation ID.
+- **Get installation token** first checks `ALLOWED_INSTALLATION_IDS`. Events from another installation, old repository webhooks, and non-completed events stop here. For an allowed completed event, it signs a short-lived JWT with the GitHub App private key and exchanges it for a one-hour token limited to the repository that failed.
+  - The workflow gets a fresh installation token after approval, so a 24-hour approval wait cannot expire its GitHub access.
+  - n8n keeps the temporary token in execution data. It expires after one hour, is scoped to one repository, and this stack prunes execution data after 14 days.
 - **Is failure?** continues only if all of these are true:
   - The run is `completed` with `failure`.
   - It didn't come from a fork.
@@ -36,7 +40,7 @@ flowchart TD
 ### 2. Get the log
 
 - **List jobs** and **Pick failed job** find the first failed job and its failed step.
-- **Get logs** and **Download logs** fetch the log. GitHub answers with a redirect to a storage URL, which is fetched without your token.
+- **Get logs** and **Download logs** fetch the log. GitHub answers with a redirect to a storage URL, which is fetched without the installation token.
 - **Trim and redact** turns hundreds of lines of raw log into what a person needs:
   - It removes colour codes, timestamps and setup noise.
   - It keeps the section around the failed step, ending at the error.
@@ -135,7 +139,7 @@ After you approve:
    - For each file, it reads the file's current SHA on the branch, then updates it through GitHub's Contents API.
    - Workflow files go first. If GitHub refuses one, nothing else has been committed yet.
    - Each commit message is `fix(ci): <root cause, 60 characters max> [pipeline-doctor]`.
-   - If any commit fails, the loop stops and no pull request is opened. Telegram tells you which file failed and why. For `.github/workflows/` files, it names the token permission you need.
+   - If any commit fails, the loop stops and no pull request is opened. Telegram tells you which file failed and why. For `.github/workflows/` files, it names the GitHub App permission you need.
 4. **Create PR** opens a pull request **into the branch that failed**, never into your default branch unless that's the one that failed.
    - The description lists the cause, the fix, the confidence, the category, the changed files and a link to the failed run.
    - It ends with: "Approved on Telegram. Review before merging: this PR is never auto-merged."
@@ -160,7 +164,7 @@ When CI finishes on a `doctor/` branch, **Doctor branch?** handles it:
 |---|---|
 | **Telegram** | The alert (the trimmed, redacted log and the diagnosis) and the approval message, which includes previews of the changed files |
 | **Your AI provider** (Anthropic by default) | The trimmed, redacted log, plus up to 6 repository files. A self-hosted model keeps all of this inside your network. |
-| **GitHub** | API calls with your token. Reads: jobs, logs, files and pull requests. Writes, **only after you approve**: a `doctor/` branch, its commits and a pull request. |
+| **GitHub** | API calls with a short-lived GitHub App installation token, limited to the repository that failed. Reads: jobs, logs, files and pull requests. Writes, **only after you approve**: a `doctor/` branch, its commits and a pull request. |
 
 > ⚠️ **Repository files are sent to the AI provider as they are. Only the log is redacted.** Don't use a hosted model on repositories whose code you can't share with that provider. Use a [self-hosted model](models.md#self-hosted-models) instead, and never commit secrets to a repository.
 

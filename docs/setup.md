@@ -8,7 +8,7 @@ This guide takes you from nothing to a working Pipeline Doctor. Every failed Git
 - [Terraform](https://developer.hashicorp.com/terraform/install) 1.6 or later.
 - The AWS [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html), so you can reach the server without SSH.
 - A domain or subdomain where you can add a DNS record, for example `doctor.example.com`.
-- A GitHub repository that uses Actions.
+- A GitHub repository that uses Actions, and the right to create and install a GitHub App on the account or organisation that owns it.
 - Telegram, on your phone or desktop.
 - An API key for an AI model provider. The workflow uses Anthropic (Claude) out of the box. To use OpenAI, Gemini, a self-hosted model or another provider, see [models.md](models.md).
 
@@ -26,23 +26,40 @@ Gather these before touching the server. Keep them in a password manager, not in
 2. Open your new bot and send it any message, for example `hi`.
 3. In a browser, open `https://api.telegram.org/bot<BOT_TOKEN>/getUpdates`. Find `"chat":{"id":...}` and copy that number. This is your **chat ID**.
 
-**GitHub token**
+**GitHub App**
 
-Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
+Pipeline Doctor v5 uses a GitHub App, not a personal access token. An app installation token lasts one hour and the workflow requests one limited to the repository whose run failed.
 
-- **Repository access:** only the repositories you want to watch.
-- **Permissions:**
+1. In GitHub, open **Settings → Developer settings → GitHub Apps → New GitHub App**. For an organisation-owned app, open that organisation's **Settings** first.
+2. Fill in the app's basic settings:
 
-  | Permission | Access | Needed for |
-  |---|---|---|
-  | Actions | Read | Reading job logs |
-  | Contents | Read and write | Reading files; creating the fix branch and its commits |
-  | Pull requests | Read and write | Opening the fix pull request |
-  | Workflows | Read and write | *Optional.* Only for fixes to files in `.github/workflows/` |
-  | Metadata | Read | Added automatically |
+   | Field | Value |
+   |---|---|
+   | GitHub App name | A unique name, such as `pipeline-doctor` |
+   | Homepage URL | `https://doctor.example.com` |
+   | Webhook URL | `https://doctor.example.com/webhook/pipeline-doctor` |
+   | Webhook secret | The `GITHUB_WEBHOOK_SECRET` value generated below |
+   | Webhook active | Enabled |
+   | Where can this App be installed? | **Only on this account** (recommended for a self-hosted instance) |
 
-  For alerts and diagnoses only, Actions **Read** and Contents **Read** are enough. Approved fixes will then fail with a clear message.
-- Note the expiry date. Everything stops working once the token expires.
+3. Under **Repository permissions**, set:
+
+   | Permission | Access | Needed for |
+   |---|---|---|
+   | Actions | Read-only | Reading job logs |
+   | Contents | Read and write | Reading files; creating the fix branch and its commits |
+   | Pull requests | Read and write | Opening the fix pull request |
+   | Workflows | Read and write | Optional; only needed if it may fix files in `.github/workflows/` |
+   | Metadata | Read-only | Added automatically by GitHub |
+
+   Do not grant user, organisation, or administration permissions. Under **Subscribe to events**, select only **Workflow run**. Leave user authorisation disabled; Pipeline Doctor acts as the App, not as a GitHub user.
+4. Create the app. Copy its numeric **App ID** (not its Client ID). Open **Credentials → Key pairs → New key** to download its private `.pem` key. GitHub only gives you this private-key file once. Store it in a password manager or another secure location; never commit it or paste its contents into an issue.
+5. Select **Install App** and install it on the account or organisation that owns the repositories. Choose **All repositories** to cover every current and future repository in that installation, or **Only select repositories** for a staged rollout. This setting grants access; the workflow still scopes each token to the one repository that sent the failed run.
+6. Record the installation ID. Open the app's installation settings: the number after `installations/` in its URL is the ID. You can also find `installation.id` in any GitHub App webhook payload under **GitHub App settings → Advanced → Recent deliveries**. Put this number in `ALLOWED_INSTALLATION_IDS`; for multiple trusted installations, use a comma-separated list.
+
+> The app can write branches, commits and pull requests in every repository you grant it access to, but only after a Telegram approval. If you choose **All repositories**, failed runs from all repositories in that installation are in scope. Use selected repositories until you are ready for organisation-wide operation.
+
+> An open-source project does **not** need a shared public GitHub App. Each person deploying Pipeline Doctor should create an App owned by their own account or organisation, with its own private key and webhook secret. Choose **Any account** only if you intentionally operate one instance for multiple separately managed accounts and add each trusted installation ID to `ALLOWED_INSTALLATION_IDS`.
 
 **AI provider key**
 
@@ -121,6 +138,18 @@ chmod 600 .env
 docker compose up -d
 ```
 
+For the GitHub App fields in `.env`, set `GITHUB_APP_ID` to the numeric App ID and `ALLOWED_INSTALLATION_IDS` to the installation ID from step 1. Base64-encode the private key **on your own computer**, then paste the one-line output as `GITHUB_APP_PRIVATE_KEY_B64`:
+
+```bash
+# Linux
+base64 -w 0 /path/to/pipeline-doctor.private-key.pem
+
+# macOS
+base64 < /path/to/pipeline-doctor.private-key.pem | tr -d '\n'
+```
+
+Do not add quotation marks or line breaks to the encoded value. Keep `.env` mode `600`; it contains the GitHub App private key.
+
 Check that it's up. You should see `200`:
 
 ```bash
@@ -141,13 +170,12 @@ aws ssm start-session --target <instance_id> --region us-east-1 \
 
 Open **http://localhost:5678** and create your n8n owner account.
 
-## 6. Add three credentials in n8n
+## 6. Add n8n credentials
 
-Go to **Credentials → Add credential** and create these three:
+Go to **Credentials → Add credential** and create these two:
 
 | Credential type | Name it | Fill in |
 |---|---|---|
-| **Header Auth** | `GitHub PAT` | Name: `Authorization` · Value: `Bearer <your GitHub token>` |
 | **Telegram API** | `Telegram account` | Access Token: your bot token |
 | **Anthropic**, or your provider's type | `Anthropic` (any name works) | API Key: your key |
 
@@ -155,13 +183,12 @@ Saving the AI credential should show **"Connection tested successfully"**. If it
 
 ## 7. Import the workflow
 
-1. Download [`n8n/pipeline-doctor.workflow.v4.json`](../n8n/pipeline-doctor.workflow.v4.json).
+1. Download [`n8n/pipeline-doctor.workflow.v5.json`](../n8n/pipeline-doctor.workflow.v5.json).
 2. In n8n, create a new workflow. In the **⋯** menu (top right), choose **Import from File** and select the file.
 3. Open each node below and choose the credential. Nodes without a credential show a red warning.
 
    | Credential | Nodes |
    |---|---|
-   | `GitHub PAT` | List jobs, Get logs, List repo files, Fetch files, Get doctor branch, Find doctor PR, Check fix branch, Find existing PR, Create fix branch, Get file SHA, Commit file, Create PR |
    | `Telegram account` | Telegram alert, Ask approval, Send fix status, Send doctor result |
    | `Anthropic` (or your provider: see the note below) | Anthropic Chat Model |
 
@@ -171,18 +198,11 @@ Saving the AI credential should show **"Connection tested successfully"**. If it
 
 > Saving only creates a draft. GitHub gets a 404 until you click **Publish**.
 
-## 8. Connect GitHub
+## 8. Verify the GitHub App
 
-In your repository, go to **Settings → Webhooks → Add webhook**:
+There is no repository webhook to create: the GitHub App delivers the events. In the App settings, confirm the webhook URL, secret, `Workflow run` subscription and repository permissions all match step 1. In **Advanced → Recent deliveries**, GitHub shows deliveries for the last three days. A ping has no workflow run and is intentionally ignored by Pipeline Doctor; a completed failed run should create an n8n execution.
 
-| Field | Value |
-|---|---|
-| Payload URL | `https://doctor.example.com/webhook/pipeline-doctor` |
-| Content type | `application/json` |
-| Secret | your `GITHUB_WEBHOOK_SECRET` |
-| Which events? | **Let me select individual events** → tick only **Workflow runs** |
-
-Save it. GitHub sends a test "ping", which should show a green tick under **Recent Deliveries**.
+If the app is installed on all repositories, it can receive events from all of them. `ALLOWED_INSTALLATION_IDS` restricts which account or organisation installations Pipeline Doctor accepts; it is not a per-repository allowlist.
 
 ## 9. Try it
 
@@ -202,7 +222,7 @@ About a minute after the run fails, you should get two Telegram messages:
 
 Tap **✅ Create fix PR**. A browser tab confirms your answer; you can close it. Then:
 
-- **"🔧 Fix PR opened"** arrives with a link to a pull request from `doctor/fix-<run_id>` into `break/failing-test`.
+- **"🔧 Fix PR opened"** arrives with a link to a pull request from `doctor/fix-<run_id>` into `break/failing-test`. The pull request and its commit are authored by `<your-app>[bot]`.
 - **About a minute later, "✅ Fix verified"** arrives, once CI passes on the fix branch.
 - **Review and merge the pull request yourself.** Pipeline Doctor never merges.
 
@@ -219,7 +239,8 @@ To watch a run, open n8n's **Executions** tab. You can click any node to see exa
 
 ## Keeping it running
 
-- **Token expiry.** When your GitHub token expires, regenerate it and paste the new value into the `GitHub PAT` credential. Changing a token's permissions doesn't change its value.
+- **GitHub App key rotation.** GitHub App private keys do not expire. To rotate a key, create a second key in the app's **Credentials** page, base64-encode it, replace `GITHUB_APP_PRIVATE_KEY_B64` in `.env`, run `docker compose up -d`, test a failure, then delete the old key in GitHub.
+- **Changing the App's permissions.** GitHub keeps the installation on its old permissions until you accept the new ones under **Settings → Applications → Installed GitHub Apps → Configure** (for an organisation, in its settings). Until then, the new permission's calls fail with 403.
 - **Upgrading n8n.** The version is pinned in `docker/docker-compose.yml`. Back up first, then change the tag and run `docker compose up -d`.
 - **Changing `.env`.** Use `docker compose up -d` to apply changes, not `docker compose restart`. Only `up` reloads `.env`.
 - **Backups.** See [Backups](#backups) below.
@@ -254,3 +275,11 @@ docker stop restore-test && rm ~/restore-test.sql.gz      # --rm deletes the con
 ```
 
 A backup is only useful together with **`N8N_ENCRYPTION_KEY`**. Without it, a restored n8n can't decrypt your saved credentials.
+
+## Migrating from v4 (personal access token)
+
+1. Create and install the GitHub App, then add its App ID, base64-encoded private key and installation ID to `.env` as above. Run `docker compose up -d`.
+2. Import v5 in place of v4, attach only the Telegram and AI credentials, then **Save** and **Publish**. v5 has no GitHub credential.
+3. Run an end-to-end test. Verify the new branch, commits and pull request are authored by `<your-app>[bot]`, and that you receive **Fix verified**.
+4. Wait until no v4 execution is still waiting for approval. A pre-existing v4 approval can still use the personal token when resumed.
+5. Delete the old repository webhook, revoke the personal access token, then delete the `GitHub PAT` credential from n8n.

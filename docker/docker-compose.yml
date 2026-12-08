@@ -41,9 +41,12 @@ services:
       N8N_DIAGNOSTICS_ENABLED: "false"
       EXECUTIONS_DATA_PRUNE: "true"
       EXECUTIONS_DATA_MAX_AGE: 336          # keep execution history for 14 days
-      NODE_FUNCTION_ALLOW_BUILTIN: crypto   # the "Verify signature" node needs it
-      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # the workflow reads the two variables below
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto   # signature verification and GitHub App JWT signing
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false" # the workflow reads the variables below
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET}
+      GITHUB_APP_ID: ${GITHUB_APP_ID}
+      GITHUB_APP_PRIVATE_KEY_B64: ${GITHUB_APP_PRIVATE_KEY_B64}
+      ALLOWED_INSTALLATION_IDS: ${ALLOWED_INSTALLATION_IDS}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
     volumes:
       - n8n_data:/home/node/.n8n

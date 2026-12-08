@@ -52,13 +52,14 @@ def add(a, b):
   - If nobody answers within 24 hours, the offer expires.
 - **Checks its own work.** When CI finishes on the fix branch, you hear whether the fix passed. A fix that still fails is handed back to you, never retried in a loop.
 - **Signed webhooks only.** Requests without a valid GitHub signature are ignored.
+- **GitHub App authentication.** Short-lived, repository-scoped installation tokens replace a long-lived personal access token.
 - **Locked-down server.** It has no SSH. Only the webhook paths are public, and the n8n editor is reached through an AWS SSM tunnel.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[GitHub Actions run fails] -->|signed webhook| B[n8n on EC2]
+    A[GitHub Actions run fails] -->|signed GitHub App webhook| B[n8n on EC2]
     B --> C[Download the failed job's log]
     C --> D[Trim and redact the log]
     D --> E[Fetch related repo files]
@@ -75,7 +76,7 @@ flowchart LR
 
 ## Get started
 
-You need an AWS account, a domain name, a GitHub repository that uses Actions, a Telegram account, and an API key for an AI provider (Anthropic by default) or your own model server. Setup takes about an hour.
+You need an AWS account, a domain name, a GitHub repository that uses Actions, a GitHub App you create for it (the guide shows how), a Telegram account, and an API key for an AI provider (Anthropic by default) or your own model server. Setup takes about an hour.
 
 **👉 Follow [docs/setup.md](docs/setup.md)**
 
@@ -103,15 +104,16 @@ examples/        A tiny Python repo you can use to try Pipeline Doctor
 docs/            Setup, choosing a model, how it works, troubleshooting
 ```
 
-Import **`n8n/pipeline-doctor.workflow.v4.json`**. The older files in `n8n/` are earlier versions of the workflow:
+Import **`n8n/pipeline-doctor.workflow.v5.json`**. It uses a GitHub App rather than a personal access token. The older files in `n8n/` are earlier versions of the workflow:
 
+- `pipeline-doctor.workflow.v4.json` uses a GitHub personal access token.
 - `pipeline-doctor.workflow.v3.json` adds the AI diagnosis, but has no approval or pull requests.
 - `pipeline-doctor.workflow.v2.json` sends alerts without the AI diagnosis.
 - `pipeline-doctor-phase4.json` is the first working version.
 
 ## Development
 
-The workflow can be tested locally with Node.js 18 or later. The tests make no network calls:
+The workflow can be tested locally with Node.js 18 or later and the `openssl` command from OpenSSL 3 or later, which the GitHub App tests use to make throwaway keys. The tests make no network calls:
 
 - They use saved logs and GitHub responses.
 - The AI model is mocked.
@@ -119,12 +121,13 @@ The workflow can be tested locally with Node.js 18 or later. The tests make no n
 
 ```bash
 cd n8n
-node test/render-v4.js                                    # approval, fix PR, doctor/ branches: runs the real v4 graph
-node test/render-v3.js pipeline-doctor.workflow.v4.json   # file selection, AI validation, alert formatting
+node test/app-token.test.js                                # GitHub App JWT and installation-token handling
+node test/render-v5.js                                     # approval, fix PR, doctor/ branches: runs the real v5 graph
+node test/render-v3.js pipeline-doctor.workflow.v5.json   # file selection, AI validation, alert formatting
 node test/render-fixtures.js                              # log trimming and redaction
 ```
 
-`render-v4.js` prints every Telegram message and the pull request description for each scenario. Add `--quiet` to see only the result.
+`render-v5.js` prints every Telegram message and the pull request description for each scenario. Add `--quiet` to see only the result.
 
 To add a test case, save a real failed job log in `n8n/fixtures/`.
 
